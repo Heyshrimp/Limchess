@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>자유 이동 오토체스</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1420;--panel:#172333;--panel2:#202f43;--line:#354a63;--muted:#9eb0c5;--gold:#f3c969}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1b2a3e,#0d1420 65%);color:#edf4fc;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);background:#101a28dd;position:sticky;top:0;z-index:5}
+h1{font-size:19px;margin:0}.sub{font-size:12px;color:var(--muted);margin-top:3px}.hud{display:flex;gap:8px;flex-wrap:wrap}.pill{background:#202e41;border:1px solid var(--line);padding:7px 10px;border-radius:9px;font-size:13px}.pill b{color:var(--gold);margin-left:4px}
+main{width:min(1250px,calc(100% - 22px));margin:14px auto;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}
+.panel{background:#172333eF;border:1px solid var(--line);border-radius:13px;overflow:hidden}.arena-head{padding:11px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line)}.arena-head strong{font-size:14px}.muted{color:var(--muted);font-size:12px}
+#arena{display:block;width:100%;height:min(65vh,610px);min-height:360px;touch-action:none;background:#142337;cursor:crosshair}
+.side{padding:14px}.side h2{font-size:14px;margin:0 0 10px}.buttons{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}button{border:1px solid #526a86;background:#30445e;color:#fff;padding:8px 10px;border-radius:8px;font-weight:650;cursor:pointer}button:hover{filter:brightness(1.15)}button:disabled{opacity:.4;cursor:not-allowed}.primary{background:#9b6b24;border-color:#d6a64d}.danger{background:#713c45;border-color:#a95c68}.shop{display:grid;gap:8px}.shop-card{border:1px solid var(--line);background:#111c2a;border-radius:10px;padding:9px;display:grid;grid-template-columns:38px 1fr auto;gap:8px;align-items:center;cursor:pointer}.shop-card:hover{border-color:#8ba6c5}.token{width:36px;height:36px;border:2px solid #ffffffa8;border-radius:50%;display:grid;place-items:center;font-weight:900}.name{font-size:12px;font-weight:800}.desc{font-size:10px;color:var(--muted);margin-top:3px}.cost{font-size:12px;color:var(--gold);font-weight:800}
+.section{border-top:1px solid var(--line);margin-top:14px;padding-top:13px}.info{font-size:12px;line-height:1.65;color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}.stat{background:#101a27;border-radius:8px;padding:7px;text-align:center}.stat b{display:block;font-size:15px}.stat span{font-size:10px;color:var(--muted)}
+#log{height:116px;overflow:auto;background:#101a27;border-radius:8px;padding:8px;font-size:11px;line-height:1.55;color:#c2d0df}.logline{border-bottom:1px solid #263649;padding:3px 0}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#263a52;border:1px solid #607b9b;border-radius:10px;padding:10px 15px;z-index:10;display:none;box-shadow:0 8px 30px #0008;font-size:13px}
+footer{width:min(1250px,calc(100% - 22px));margin:0 auto 20px;color:var(--muted);font-size:11px}
+@media(max-width:850px){main{grid-template-columns:1fr}.side{display:grid;grid-template-columns:1fr 1fr;gap:14px}.side .section{margin-top:0}.side .full{grid-column:1/-1}#arena{height:52vh;min-height:320px}}
+@media(max-width:540px){header{align-items:flex-start;flex-direction:column}.side{display:block}.side .section{margin-top:14px}#arena{height:48vh;min-height:290px}.pill{font-size:11px;padding:6px 8px}}
+</style>
+</head>
+<body>
+<header>
+ <div><h1>자유 이동 오토체스</h1><div class="sub">유닛을 배치하고 준비가 끝나면 자동 전투를 시작하세요.</div></div>
+ <div class="hud"><div class="pill">라운드<b id="round">1</b></div><div class="pill">골드<b id="gold">10</b></div><div class="pill">내 체력<b id="hp">20</b></div><div class="pill">상대 체력<b id="enemyHp">20</b></div></div>
+</header>
+<main>
+ <section class="panel">
+  <div class="arena-head"><strong id="phase">준비 단계</strong><span class="muted" id="timer">전장에 유닛을 배치하세요</span></div>
+  <canvas id="arena"></canvas>
+  <div class="arena-head"><span class="muted">아군은 왼쪽, 적군은 오른쪽에서 시작합니다. 유닛을 드래그해 이동하세요.</span><button id="start" class="primary">전투 시작</button></div>
+ </section>
+ <aside class="panel side">
+  <div class="full">
+   <h2>상점 <span class="muted">· 클릭해서 구매</span></h2>
+   <div class="buttons"><button id="reroll">새로고침 (2G)</button><button id="interest">이자 안내</button></div>
+   <div class="shop" id="shop"></div>
+  </div>
+  <div class="section">
+   <h2>선택한 유닛</h2><div id="unitInfo" class="info">전장 유닛을 선택하세요.</div>
+   <div class="buttons" style="margin-top:9px"><button id="sell" class="danger" disabled>판매</button></div>
+  </div>
+  <div class="section">
+   <h2>전투 기록</h2><div id="log"><div class="logline">게임을 시작했습니다. 유닛을 구매해 배치하세요.</div></div>
+  </div>
+ </aside>
+</main>
+<footer>프로토타입 규칙: 같은 유닛 3개를 보유하면 자동으로 2성 합성됩니다. 준비 단계에서만 구매·이동·판매할 수 있습니다. 새로고침하면 게임이 초기화됩니다.</footer>
+<div id="toast"></div>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id), canvas=$('arena'),ctx=canvas.getContext('2d');
+const TYPES={
+  vanguard:{name:'테스트 유닛 1',role:'공격형',color:'#3789d8',symbol:'1',hp:100,atk:20,range:82,speed:82,rate:0.9,cost:3},
+  guardian:{name:'테스트 유닛 2',role:'방어형',color:'#35a879',symbol:'2',hp:155,atk:11,range:72,speed:64,rate:1.05,cost:3},
+  ranger:{name:'테스트 유닛 3',role:'원거리형',color:'#d77a48',symbol:'3',hp:90,atk:16,range:185,speed:70,rate:1.1,cost:3}
+};
+let W=900,H=540,units=[],shop=[],selected=null,phase='prep',round=1,gold=10,playerHp=20,enemyHp=20,remaining=0,last=0,logs=[],drag=null,uid=1,shopLock=false;
+const rand=a=>a[Math.floor(Math.random()*a.length)],clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function resize(){const r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);draw();}
+new ResizeObserver(resize).observe(canvas);
+function log(s){logs.unshift(s);logs=logs.slice(0,35);$('log').innerHTML=logs.map(x=>`<div class="logline">${x}</div>`).join('');}
+function toast(s){const t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',1600);}
+function stats(u){const d=TYPES[u.type],m=u.star;return {hp:d.hp*(m===2?2.15:1),atk:d.atk*(m===2?1.8:1),range:d.range,speed:d.speed,rate:d.rate};}
+function make(type,team,x,y,star=1){const u={id:uid++,type,team,x,y,star,hp:0,maxHp:0,cd:0,target:null,alive:true};const s=stats(u);u.hp=u.maxHp=s.hp;return u;}
+function add(type,team,x,y,star=1){const u=make(type,team,x,y,star);units.push(u);return u;}
+function owned(){return units.filter(u=>u.team===0&&u.alive);}
+function updateHud(){$('round').textContent=round;$('gold').textContent=gold;$('hp').textContent=playerHp;$('enemyHp').textContent=enemyHp;$('phase').textContent=phase==='prep'?'준비 단계':phase==='battle'?'전투 진행 중':'게임 종료';$('start').disabled=phase!=='prep';$('start').textContent=phase==='prep'?'전투 시작':'전투 중';$('timer').textContent=phase==='prep'?`배치된 아군 ${owned().length}명 · 준비 완료 후 전투 시작`:`남은 전투 시간 ${Math.ceil(remaining)}초`; }
+function refreshShop(){shop=Array.from({length:4},()=>rand(Object.keys(TYPES)));renderShop();}
+function renderShop(){$('shop').innerHTML=shop.map((t,i)=>{const d=TYPES[t];return `<div class="shop-card" data-index="${i}"><div class="token" style="background:${d.color}">${d.symbol}</div><div><div class="name">${d.name}</div><div class="desc">${d.role} · HP ${d.hp} · 공격 ${d.atk}</div></div><div class="cost">${d.cost}G</div></div>`}).join('');$('shop').querySelectorAll('.shop-card').forEach(el=>el.onclick=()=>buy(+el.dataset.index));}
+function buy(i){if(phase!=='prep')return toast('전투 중에는 구매할 수 없습니다.');const type=shop[i],d=TYPES[type];if(gold<d.cost)return toast('골드가 부족합니다.');if(owned().length>=10)return toast('아군 유닛은 최대 10명입니다.');gold-=d.cost;const u=add(type,0,W*.18+(owned().length%3)*30,H*.28+Math.floor(owned().length/3)*52);log(`${d.name} 구매`);tryMerge(type);selected=u;updateInfo();updateHud();refreshShop();draw();}
+function tryMerge(type){let same=owned().filter(u=>u.type===type&&u.star===1);while(same.length>=3){const trio=same.splice(0,3);const keep=trio[0];trio.slice(1).forEach(u=>{u.alive=false;units=units.filter(x=>x!==u);});keep.star=2;keep.maxHp=stats(keep).hp;keep.hp=keep.maxHp;log(`${TYPES[type].name} 3개 합성! 2성 유닛이 되었습니다.`);toast('3개 합성 성공! 2성 유닛');}}
+function refresh(){if(phase!=='prep')return toast('준비 단계에서만 새로고침할 수 있습니다.');if(gold<2)return toast('골드가 부족합니다.');gold-=2;refreshShop();updateHud();}
+function updateInfo(){const u=selected&&units.includes(selected)&&selected.alive?selected:null;$('sell').disabled=!u||u.team!==0||phase!=='prep';if(!u){$('unitInfo').textContent='전장 유닛을 선택하세요.';return;}const d=TYPES[u.type],s=stats(u);$('unitInfo').innerHTML=`<b style="color:${d.color}">${d.name} · ${u.star}성</b><br>${d.role}<div class="stats"><div class="stat"><b>${Math.ceil(u.hp)}</b><span>현재 체력</span></div><div class="stat"><b>${s.atk}</b><span>공격력</span></div><div class="stat"><b>${s.range}</b><span>사거리</span></div></div>`;}
+function sell(){if(!selected||selected.team!==0||phase!=='prep')return;gold+=Math.max(1,TYPES[selected.type].cost*selected.star);log(`${TYPES[selected.type].name} 판매`);units=units.filter(u=>u!==selected);selected=null;updateInfo();updateHud();draw();}
+function spawnEnemy(){const count=Math.min(2+Math.floor(round/2),7);for(let i=0;i<count;i++){const type=rand(Object.keys(TYPES));const u=add(type,1,W*(.72+Math.random()*.12),H*(.2+Math.random()*.6));u.star=round>=5&&Math.random()<.22?2:1;const s=stats(u);u.hp=u.maxHp=s.hp;}}
+function startBattle(){if(phase!=='prep')return;if(!owned().length)return toast('먼저 상점에서 유닛을 구매하세요.');phase='battle';remaining=35;spawnEnemy();log(`라운드 ${round} 전투 시작!`);selected=null;updateInfo();updateHud();last=performance.now();}
+function nearestEnemy(u){let best=null,bd=Infinity;for(const v of units){if(!v.alive||v.team===u.team)continue;const d=dist(u,v);if(d<bd){bd=d;best=v;}}return best;}
+function battleStep(dt){for(const u of units){if(!u.alive)continue;const s=stats(u);u.cd=Math.max(0,u.cd-dt);let t=u.target;if(!t||!t.alive||t.team===u.team||dist(u,t)>s.range*2.2){t=nearestEnemy(u);u.target=t;}if(!t)continue;const d=dist(u,t),reach=s.range*(u.type==='ranger'?1:0.8);if(d>reach){const step=s.speed*dt,dx=(t.x-u.x)/d,dy=(t.y-u.y)/d;u.x+=dx*step;u.y+=dy*step;u.x=clamp(u.x,22,W-22);u.y=clamp(u.y,22,H-22);}else if(u.cd<=0){t.hp-=s.atk;u.cd=s.rate;if(t.hp<=0){t.alive=false;log(`${TYPES[t.type].name} 격파`);}}}
+units=units.filter(u=>u.alive);remaining-=dt;const a=units.some(u=>u.team===0),b=units.some(u=>u.team===1);if(!a||!b||remaining<=0)finishBattle(a,b);}
+function finishBattle(a,b){phase='prep';units=units.filter(u=>u.team===0);if(a&&!b){gold+=5+Math.min(3,Math.floor(round/3));log(`라운드 ${round} 승리! 보상 골드 획득`);toast('승리!');}else{playerHp-=a?1:2;log(`라운드 ${round} 패배. 체력 감소`);toast('패배');}if(playerHp<=0){phase='over';log('게임 종료. 초기화 버튼을 눌러 다시 시작하세요.');}else{round++;gold+=5;refreshShop();}updateHud();updateInfo();}
+function draw(){if(!ctx||!W)return;ctx.clearRect(0,0,W,H);ctx.fillStyle='#142337';ctx.fillRect(0,0,W,H);
+ // subtle free-placement field texture
+ for(let x=0;x<W;x+=30)for(let y=0;y<H;y+=30){ctx.fillStyle=((x/30+y/30)%2<1)?'#ffffff08':'#00000005';ctx.beginPath();ctx.arc(x+15,y+15,1.2,0,Math.PI*2);ctx.fill();}
+ ctx.fillStyle='#4d8bd012';ctx.fillRect(0,0,W/2,H);ctx.fillStyle='#d06c5410';ctx.fillRect(W/2,0,W/2,H);ctx.strokeStyle='#ffffff22';ctx.setLineDash([6,8]);ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.stroke();ctx.setLineDash([]);
+ ctx.font='12px system-ui';ctx.fillStyle='#91a8c3aa';ctx.fillText('아군 배치 영역',14,22);ctx.fillStyle='#d7a092aa';ctx.fillText('상대 진영',W-85,22);
+ for(const u of units){const d=TYPES[u.type],s=stats(u),r=u.team===0?20:18;ctx.save();ctx.shadowColor='#0009';ctx.shadowBlur=9;ctx.fillStyle=d.color;ctx.beginPath();ctx.arc(u.x,u.y,r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.lineWidth=2;ctx.strokeStyle=u.team===0?'#d8edff':'#ffd1c4';ctx.stroke();if(u===selected){ctx.beginPath();ctx.arc(u.x,u.y,r+6,0,Math.PI*2);ctx.strokeStyle='#ffdb70';ctx.lineWidth=3;ctx.stroke();}ctx.fillStyle='#fff';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(d.symbol+(u.star===2?'★':''),u.x,u.y);ctx.fillStyle='#101820';ctx.fillRect(u.x-21,u.y+r+5,42,5);ctx.fillStyle=u.team===0?'#69d69c':'#f07878';ctx.fillRect(u.x-21,u.y+r+5,42*clamp(u.hp/u.maxHp,0,1),5);ctx.restore();}
+ }
+function canvasPoint(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+canvas.addEventListener('pointerdown',e=>{const p=canvasPoint(e);let hit=null;for(let i=units.length-1;i>=0;i--){const u=units[i];if(u.team===0&&dist(p,u)<25){hit=u;break;}}if(hit){selected=hit;updateInfo();if(phase==='prep'){drag={u:hit,dx:p.x-hit.x,dy:p.y-hit.y};canvas.setPointerCapture(e.pointerId);}draw();}else{selected=null;updateInfo();draw();}});
+canvas.addEventListener('pointermove',e=>{if(!drag||phase!=='prep')return;const p=canvasPoint(e);drag.u.x=clamp(p.x-drag.dx,20,W/2-22);drag.u.y=clamp(p.y-drag.dy,25,H-25);draw();});
+canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);
+$('start').onclick=startBattle;$('reroll').onclick=refresh;$('sell').onclick=sell;$('interest').onclick=()=>toast('라운드 종료 시 보유 골드 10G마다 이자 1G (최대 5G)를 지급하는 규칙은 다음 밸런스 단계에서 적용할 예정입니다.');
+function reset(){units=[];selected=null;uid=1;round=1;gold=10;playerHp=20;enemyHp=20;phase='prep';logs=[];refreshShop();add('vanguard',0,W*.18,H*.35);add('guardian',0,W*.28,H*.5);updateInfo();updateHud();log('새 게임 시작. 유닛을 배치하고 상점에서 추가 유닛을 구매하세요.');draw();}
+function frame(now){const dt=Math.min((now-last)/1000||0,.05);last=now;if(phase==='battle'){battleStep(dt);updateHud();}draw();requestAnimationFrame(frame);}
+refreshShop();resize();reset();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
